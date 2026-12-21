@@ -33,9 +33,11 @@ def pack_npz_bytes(arr_dict: Dict[str, np.ndarray]) -> bytes:
         return bio.getvalue()
 
 
-def write_lmdb(stream: Iterable[Dict[str, np.ndarray]], dst_path: str, map_size_gb: int = 300, commit_interval: int = 2048) -> int:
+def write_lmdb(
+    stream: Iterable[Dict[str, np.ndarray]], dst_path: str, map_size_gb: int = 300, commit_interval: int = 2048
+) -> int:
     os.makedirs(dst_path, exist_ok=True)
-    env = lmdb.open(dst_path, map_size=int(map_size_gb * (1024 ** 3)), subdir=True, lock=True)
+    env = lmdb.open(dst_path, map_size=int(map_size_gb * (1024**3)), subdir=True, lock=True)
     txn = env.begin(write=True)
     dp_id = 0
     try:
@@ -88,7 +90,7 @@ class PickleDataset(torch.utils.data.Dataset):
 
     def __getitem__(self, idx: int):
         if idx < 0 or idx >= len(self.samples):
-            raise IndexError(f"Index {idx} out of range 0..{len(self.samples)-1}")
+            raise IndexError(f"Index {idx} out of range 0..{len(self.samples) - 1}")
         sample = self.samples[idx]
         for k in ("sentence", "emo"):
             if k in sample and isinstance(sample[k], np.ndarray) and sample[k].dtype == object:
@@ -127,14 +129,8 @@ class PreprocessProcessor:
         self.include_sem_mean = include_sem_mean
 
         vq_suite = load_pretrained_vq_suite(
-            self.args,
-            args.device,
-            {
-                "face": "vq_face",
-                "upper": "vq_upper",
-                "hands": "vq_hands",
-                "lower": "vq_lower",
-            },
+            self.args, args.device,
+            {"face": "vq_face", "upper": "vq_upper", "hands": "vq_hands", "lower": "vq_lower"},
             include_global_motion=False,
         )
         self.vq_model_face = vq_suite["face"]
@@ -212,7 +208,7 @@ class PreprocessProcessor:
         tar_pose_jaw_6d = rc.matrix_to_rotation_6d(m_jaw).reshape(B, N, 6)
         tar_pose_face = torch.cat([tar_pose_jaw_6d, tar_exps], dim=2)
 
-        tar_pose_hands_aa = tar_pose[:, :, 25 * 3:55 * 3].reshape(B, N, 30, 3)
+        tar_pose_hands_aa = tar_pose[:, :, 25 * 3 : 55 * 3].reshape(B, N, 30, 3)
         m_hands = rc.axis_angle_to_matrix(tar_pose_hands_aa)
         tar_pose_hands = rc.matrix_to_rotation_6d(m_hands).reshape(B, N, 30 * 6)
 

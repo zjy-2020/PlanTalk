@@ -9,14 +9,30 @@ from sklearn.preprocessing import normalize
 device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
 
-skeleton_line_pairs = [(0, 1, 'b'), (1, 2, 'darkred'), (2, 3, 'r'), (3, 4, 'orange'), (1, 5, 'darkgreen'),
-                       (5, 6, 'limegreen'), (6, 7, 'darkseagreen')]
-dir_vec_pairs = [(0, 1, 0.26), (1, 2, 0.18), (2, 3, 0.14), (1, 4, 0.22), (4, 5, 0.36),
-                 (5, 6, 0.33), (1, 7, 0.22), (7, 8, 0.36), (8, 9, 0.33)]  # adjacency and bone length
+skeleton_line_pairs = [
+    (0, 1, "b"),
+    (1, 2, "darkred"),
+    (2, 3, "r"),
+    (3, 4, "orange"),
+    (1, 5, "darkgreen"),
+    (5, 6, "limegreen"),
+    (6, 7, "darkseagreen"),
+]
+dir_vec_pairs = [
+    (0, 1, 0.26),
+    (1, 2, 0.18),
+    (2, 3, 0.14),
+    (1, 4, 0.22),
+    (4, 5, 0.36),
+    (5, 6, 0.33),
+    (1, 7, 0.22),
+    (7, 8, 0.36),
+    (8, 9, 0.33),
+]  # adjacency and bone length
 
 
 def normalize_string(s):
-    """ lowercase, trim, and remove non-letter characters """
+    """lowercase, trim, and remove non-letter characters"""
     s = s.lower().strip()
     s = re.sub(r"([,.!?])", r" \1 ", s)  # isolate some marks
     s = re.sub(r"(['])", r"", s)  # remove apostrophe
@@ -26,15 +42,15 @@ def normalize_string(s):
 
 
 def remove_tags_marks(text):
-    reg_expr = re.compile('<.*?>|[.,:;!?]+')
-    clean_text = re.sub(reg_expr, '', text)
+    reg_expr = re.compile("<.*?>|[.,:;!?]+")
+    clean_text = re.sub(reg_expr, "", text)
     return clean_text
 
 
 def extract_melspectrogram(y, sr=16000):
     melspec = librosa.feature.melspectrogram(y=y, sr=sr, n_fft=1024, hop_length=512, power=2)
     log_melspec = librosa.power_to_db(melspec, ref=np.max)  # mels x time
-    log_melspec = log_melspec.astype('float16')
+    log_melspec = log_melspec.astype("float16")
     return log_melspec
 
 
@@ -47,11 +63,11 @@ def resample_pose_seq(poses, duration_in_sec, fps):
     n = len(poses)
     x = np.arange(0, n)
     y = poses
-    f = interp1d(x, y, axis=0, kind='linear', fill_value='extrapolate')
+    f = interp1d(x, y, axis=0, kind="linear", fill_value="extrapolate")
     expected_n = duration_in_sec * fps
     x_new = np.arange(0, n, n / expected_n)
     interpolated_y = f(x_new)
-    if hasattr(poses, 'dtype'):
+    if hasattr(poses, "dtype"):
         interpolated_y = interpolated_y.astype(poses.dtype)
     return interpolated_y
 
@@ -68,7 +84,7 @@ def time_stretch_for_words(words, start_time, speech_speed_rate):
 def make_audio_fixed_length(audio, expected_audio_length):
     n_padding = expected_audio_length - len(audio)
     if n_padding > 0:
-        audio = np.pad(audio, (0, n_padding), mode='symmetric')
+        audio = np.pad(audio, (0, n_padding), mode="symmetric")
     else:
         audio = audio[0:expected_audio_length]
     return audio

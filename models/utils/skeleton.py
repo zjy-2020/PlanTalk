@@ -7,18 +7,21 @@ import torch.nn.functional as F
 
 
 class SkeletonConv(nn.Module):
-    def __init__(self, neighbour_list, in_channels, out_channels, kernel_size, joint_num, stride=1, padding=0,
-                 bias=True, padding_mode='zeros', add_offset=False, in_offset_channel=0):
+    def __init__(
+        self, neighbour_list, in_channels, out_channels, kernel_size,
+        joint_num, stride=1, padding=0, bias=True, padding_mode="zeros",
+        add_offset=False, in_offset_channel=0,
+    ):
         self.in_channels_per_joint = in_channels // joint_num
         self.out_channels_per_joint = out_channels // joint_num
         if in_channels % joint_num != 0 or out_channels % joint_num != 0:
-            raise Exception('BAD')
+            raise Exception("BAD")
         super(SkeletonConv, self).__init__()
 
-        if padding_mode == 'zeros':
-            padding_mode = 'constant'
-        if padding_mode == 'reflection':
-            padding_mode = 'reflect'
+        if padding_mode == "zeros":
+            padding_mode = "constant"
+        if padding_mode == "reflection":
+            padding_mode = "reflect"
 
         self.expanded_neighbour_list = []
         self.expanded_neighbour_list_offset = []
@@ -54,36 +57,40 @@ class SkeletonConv(nn.Module):
         if bias:
             self.bias = torch.zeros(out_channels)
         else:
-            self.register_parameter('bias', None)
+            self.register_parameter("bias", None)
 
         self.mask = torch.zeros_like(self.weight)
         for i, neighbour in enumerate(self.expanded_neighbour_list):
-            self.mask[self.out_channels_per_joint * i: self.out_channels_per_joint * (i + 1), neighbour, ...] = 1
+            self.mask[self.out_channels_per_joint * i : self.out_channels_per_joint * (i + 1), neighbour, ...] = 1
         self.mask = nn.Parameter(self.mask, requires_grad=False)
 
-        self.description = 'SkeletonConv(in_channels_per_armature={}, out_channels_per_armature={}, kernel_size={}, ' \
-                           'joint_num={}, stride={}, padding={}, bias={})'.format(
-                               in_channels // joint_num, out_channels // joint_num, kernel_size, joint_num, stride, padding, bias
-                           )
+        self.description = (
+            "SkeletonConv(in_channels_per_armature={}, out_channels_per_armature={}, kernel_size={}, "
+            "joint_num={}, stride={}, padding={}, bias={})".format(
+                in_channels // joint_num, out_channels // joint_num, kernel_size, joint_num, stride, padding, bias
+            )
+        )
 
         self.reset_parameters()
 
     def reset_parameters(self):
         for i, neighbour in enumerate(self.expanded_neighbour_list):
             """ Use temporary variable to avoid assign to copy of slice, which might lead to unexpected result """
-            tmp = torch.zeros_like(self.weight[self.out_channels_per_joint * i: self.out_channels_per_joint * (i + 1),
-                                   neighbour, ...])
+            tmp = torch.zeros_like(
+                self.weight[self.out_channels_per_joint * i : self.out_channels_per_joint * (i + 1), neighbour, ...]
+            )
             nn.init.kaiming_uniform_(tmp, a=math.sqrt(5))
-            self.weight[self.out_channels_per_joint * i: self.out_channels_per_joint * (i + 1),
-                        neighbour, ...] = tmp
+            self.weight[self.out_channels_per_joint * i : self.out_channels_per_joint * (i + 1), neighbour, ...] = tmp
             if self.bias is not None:
                 fan_in, _ = nn.init._calculate_fan_in_and_fan_out(
-                    self.weight[self.out_channels_per_joint * i: self.out_channels_per_joint * (i + 1), neighbour, ...])
+                    self.weight[self.out_channels_per_joint * i : self.out_channels_per_joint * (i + 1), neighbour, ...]
+                )
                 bound = 1 / math.sqrt(fan_in)
                 tmp = torch.zeros_like(
-                    self.bias[self.out_channels_per_joint * i: self.out_channels_per_joint * (i + 1)])
+                    self.bias[self.out_channels_per_joint * i : self.out_channels_per_joint * (i + 1)]
+                )
                 nn.init.uniform_(tmp, -bound, bound)
-                self.bias[self.out_channels_per_joint * i: self.out_channels_per_joint * (i + 1)] = tmp
+                self.bias[self.out_channels_per_joint * i : self.out_channels_per_joint * (i + 1)] = tmp
 
         self.weight = nn.Parameter(self.weight)
         if self.bias is not None:
@@ -91,22 +98,20 @@ class SkeletonConv(nn.Module):
 
     def set_offset(self, offset):
         if not self.add_offset:
-            raise Exception('Wrong Combination of Parameters')
+            raise Exception("Wrong Combination of Parameters")
         self.offset = offset.reshape(offset.shape[0], -1)
 
     def forward(self, input):
-        # print('SkeletonConv')
         weight_masked = self.weight * self.mask
-        #print(f'input: {input.size()}')
-        res = F.conv1d(F.pad(input, self._padding_repeated_twice, mode=self.padding_mode),
-                       weight_masked, self.bias, self.stride,
-                       0, self.dilation, self.groups)
+        res = F.conv1d(
+            F.pad(input, self._padding_repeated_twice, mode=self.padding_mode),
+            weight_masked, self.bias, self.stride, 0, self.dilation, self.groups,
+        )
 
         if self.add_offset:
             offset_res = self.offset_enc(self.offset)
-            offset_res = offset_res.reshape(offset_res.shape + (1, ))
+            offset_res = offset_res.reshape(offset_res.shape + (1,))
             res += offset_res / 100
-        #print(f'res: {res.size()}')
         return res
 
 
@@ -137,11 +142,11 @@ class SkeletonLinear(nn.Module):
     def reset_parameters(self):
         for i, neighbour in enumerate(self.expanded_neighbour_list):
             tmp = torch.zeros_like(
-                self.weight[i*self.out_channels_per_joint: (i + 1)*self.out_channels_per_joint, neighbour]
+                self.weight[i * self.out_channels_per_joint : (i + 1) * self.out_channels_per_joint, neighbour]
             )
-            self.mask[i*self.out_channels_per_joint: (i + 1)*self.out_channels_per_joint, neighbour] = 1
+            self.mask[i * self.out_channels_per_joint : (i + 1) * self.out_channels_per_joint, neighbour] = 1
             nn.init.kaiming_uniform_(tmp, a=math.sqrt(5))
-            self.weight[i*self.out_channels_per_joint: (i + 1)*self.out_channels_per_joint, neighbour] = tmp
+            self.weight[i * self.out_channels_per_joint : (i + 1) * self.out_channels_per_joint, neighbour] = tmp
 
         fan_in, _ = nn.init._calculate_fan_in_and_fan_out(self.weight)
         bound = 1 / math.sqrt(fan_in)
@@ -163,8 +168,8 @@ class SkeletonPool(nn.Module):
     def __init__(self, edges, pooling_mode, channels_per_edge, last_pool=False):
         super(SkeletonPool, self).__init__()
 
-        if pooling_mode != 'mean':
-            raise Exception('Unimplemented pooling mode in matrix_implementation')
+        if pooling_mode != "mean":
+            raise Exception("Unimplemented pooling mode in matrix_implementation")
 
         self.channels_per_edge = channels_per_edge
         self.pooling_mode = pooling_mode
@@ -179,7 +184,7 @@ class SkeletonPool(nn.Module):
             degree[edge[0]] += 1
             degree[edge[1]] += 1
 
-        # seq_list contains multiple sub-lists where each sub-list is an edge chain from the joint whose degree > 2 to the end effectors or joints whose degree > 2.
+        # Chains connect branching joints and end effectors..
         def find_seq(j, seq):
             nonlocal self, degree, edges
 
@@ -196,7 +201,6 @@ class SkeletonPool(nn.Module):
                     find_seq(edge[1], seq + [idx])
 
         find_seq(0, [])
-        # print(f'self.seq_list: {self.seq_list}')
 
         for seq in self.seq_list:
             if last_pool:
@@ -209,15 +213,8 @@ class SkeletonPool(nn.Module):
             for i in range(0, len(seq), 2):
                 self.pooling_list.append([seq[i], seq[i + 1]])
                 self.new_edges.append([edges[seq[i]][0], edges[seq[i + 1]][1]])
-        # print(f'self.pooling_list: {self.pooling_list}')
-        # print(f'self.new_egdes: {self.new_edges}')
 
-        # add global position
-        # self.pooling_list.append([self.edge_num - 1])
-
-        self.description = 'SkeletonPool(in_edge_num={}, out_edge_num={})'.format(
-            len(edges), len(self.pooling_list)
-        )
+        self.description = "SkeletonPool(in_edge_num={}, out_edge_num={})".format(len(edges), len(self.pooling_list))
 
         self.weight = torch.zeros(len(self.pooling_list) * channels_per_edge, self.edge_num * channels_per_edge)
 
@@ -229,9 +226,6 @@ class SkeletonPool(nn.Module):
         self.weight = nn.Parameter(self.weight, requires_grad=False)
 
     def forward(self, input: torch.Tensor):
-        # print('SkeletonPool')
-        # print(f'input: {input.size()}')
-        # print(f'self.weight: {self.weight.size()}')
         return torch.matmul(self.weight, input)
 
 
@@ -245,8 +239,8 @@ class SkeletonUnpool(nn.Module):
         for t in self.pooling_list:
             self.output_edge_num += len(t)
 
-        self.description = 'SkeletonUnpool(in_edge_num={}, out_edge_num={})'.format(
-            self.input_edge_num, self.output_edge_num,
+        self.description = "SkeletonUnpool(in_edge_num={}, out_edge_num={})".format(
+            self.input_edge_num, self.output_edge_num
         )
 
         self.weight = torch.zeros(self.output_edge_num * channels_per_edge, self.input_edge_num * channels_per_edge)
@@ -260,9 +254,6 @@ class SkeletonUnpool(nn.Module):
         self.weight.requires_grad_(False)
 
     def forward(self, input: torch.Tensor):
-        # print('SkeletonUnpool')
-        # print(f'input: {input.size()}')
-        # print(f'self.weight: {self.weight.size()}')
         return torch.matmul(self.weight, input)
 
 
@@ -347,7 +338,7 @@ def build_joint_topology(edges, origin_names):
         if out_degree[edge[0]] > 1:
             parent.append(pa)
             offset.append(np.array([0, 0, 0]))
-            names.append(origin_names[edge[1]] + '_virtual')
+            names.append(origin_names[edge[1]] + "_virtual")
             edge2joint.append(-1)
             pa = joint_cnt
             joint_cnt += 1
@@ -415,19 +406,6 @@ def find_neighbor(edges, d):
                 neighbor.append(j)
         neighbor_list.append(neighbor)
 
-    # # add neighbor for global part
-    # global_part_neighbor = neighbor_list[0].copy()
-    # """
-    # Line #373 is buggy. Thanks @crissallan!!
-    # See issue #30 (https://github.com/DeepMotionEditing/deep-motion-editing/issues/30)
-    # However, fixing this bug will make it unable to load the pretrained model and
-    # affect the reproducibility of quantitative error reported in the paper.
-    # It is not a fatal bug so we didn't touch it and we are looking for possible solutions.
-    # """
-    # for i in global_part_neighbor:
-    #     neighbor_list[i].append(edge_num)
-    # neighbor_list.append(global_part_neighbor)
-
     return neighbor_list
 
 
@@ -436,6 +414,7 @@ def calc_node_depth(topology):
         if topology[node] < 0:
             return 0
         return 1 + dfs(topology[node], topology)
+
     depth = []
     for i in range(len(topology)):
         depth.append(dfs(i, topology))
@@ -453,12 +432,12 @@ class Affine(nn.Module):
         if scale:
             self.scale = nn.Parameter(torch.ones(num_parameters) * scale_init)
         else:
-            self.register_parameter('scale', None)
+            self.register_parameter("scale", None)
 
         if bias:
             self.bias = nn.Parameter(torch.zeros(num_parameters))
         else:
-            self.register_parameter('bias', None)
+            self.register_parameter("bias", None)
 
     def forward(self, input):
         output = input
@@ -499,7 +478,10 @@ class BatchStatistics(nn.Module):
 
 
 class ResidualBlock(nn.Module):
-    def __init__(self, in_channels, out_channels, kernel_size, stride, padding, residual_ratio, activation, batch_statistics=False, last_layer=False):
+    def __init__(
+        self, in_channels, out_channels, kernel_size, stride,
+        padding, residual_ratio, activation, batch_statistics=False, last_layer=False,
+    ):
         super(ResidualBlock, self).__init__()
 
         self.residual_ratio = residual_ratio
@@ -510,13 +492,15 @@ class ResidualBlock(nn.Module):
         if batch_statistics:
             residual.append(BatchStatistics(out_channels))
         if not last_layer:
-            residual.append(nn.PReLU() if activation == 'relu' else nn.Tanh())
+            residual.append(nn.PReLU() if activation == "relu" else nn.Tanh())
         self.residual = nn.Sequential(*residual)
 
         self.shortcut = nn.Sequential(
             nn.AvgPool1d(kernel_size=2) if stride == 2 else nn.Sequential(),
             nn.Conv1d(in_channels, out_channels, kernel_size=1, stride=1, padding=0),
-            BatchStatistics(out_channels) if (in_channels != out_channels and batch_statistics is True) else nn.Sequential()
+            BatchStatistics(out_channels)
+            if (in_channels != out_channels and batch_statistics is True)
+            else nn.Sequential(),
         )
 
     def forward(self, input):
@@ -532,12 +516,12 @@ class ResidualBlockTranspose(nn.Module):
 
         self.residual = nn.Sequential(
             nn.ConvTranspose1d(in_channels, out_channels, kernel_size, stride, padding),
-            nn.PReLU() if activation == 'relu' else nn.Tanh()
+            nn.PReLU() if activation == "relu" else nn.Tanh(),
         )
 
         self.shortcut = nn.Sequential(
-            nn.Upsample(scale_factor=2, mode='linear', align_corners=False) if stride == 2 else nn.Sequential(),
-            nn.Conv1d(in_channels, out_channels, kernel_size=1, stride=1, padding=0)
+            nn.Upsample(scale_factor=2, mode="linear", align_corners=False) if stride == 2 else nn.Sequential(),
+            nn.Conv1d(in_channels, out_channels, kernel_size=1, stride=1, padding=0),
         )
 
     def forward(self, input):
@@ -545,7 +529,11 @@ class ResidualBlockTranspose(nn.Module):
 
 
 class SkeletonResidual(nn.Module):
-    def __init__(self, topology, neighbour_list, joint_num, in_channels, out_channels, kernel_size, stride, padding, padding_mode, bias, extra_conv, pooling_mode, activation, last_pool):
+    def __init__(
+        self, topology, neighbour_list, joint_num, in_channels,
+        out_channels, kernel_size, stride, padding, padding_mode,
+        bias, extra_conv, pooling_mode, activation, last_pool,
+    ):
         super(SkeletonResidual, self).__init__()
 
         kernel_even = False if kernel_size % 2 else True
@@ -553,30 +541,43 @@ class SkeletonResidual(nn.Module):
         seq = []
         for _ in range(extra_conv):
             # (T, J, D) => (T, J, D)
-            seq.append(SkeletonConv(neighbour_list, in_channels=in_channels, out_channels=in_channels,
-                                    joint_num=joint_num, kernel_size=kernel_size - 1 if kernel_even else kernel_size,
-                                    stride=1,
-                                    padding=padding, padding_mode=padding_mode, bias=bias))
-            seq.append(nn.PReLU() if activation == 'relu' else nn.Tanh())
+            seq.append(
+                SkeletonConv(
+                    neighbour_list,
+                    in_channels=in_channels, out_channels=in_channels, joint_num=joint_num,
+                    kernel_size=kernel_size - 1 if kernel_even else kernel_size,
+                    stride=1, padding=padding, padding_mode=padding_mode, bias=bias,
+                )
+            )
+            seq.append(nn.PReLU() if activation == "relu" else nn.Tanh())
         # (T, J, D) => (T/2, J, 2D)
-        seq.append(SkeletonConv(neighbour_list, in_channels=in_channels, out_channels=out_channels,
-                                joint_num=joint_num, kernel_size=kernel_size, stride=stride,
-                                padding=padding, padding_mode=padding_mode, bias=bias, add_offset=False))
+        seq.append(
+            SkeletonConv(
+                neighbour_list,
+                in_channels=in_channels, out_channels=out_channels, joint_num=joint_num,
+                kernel_size=kernel_size, stride=stride, padding=padding, padding_mode=padding_mode,
+                bias=bias, add_offset=False,
+            )
+        )
         seq.append(nn.GroupNorm(10, out_channels))  # FIXME: REMEMBER TO CHANGE BACK !!!
         self.residual = nn.Sequential(*seq)
 
         # (T, J, D) => (T/2, J, 2D)
-        self.shortcut = SkeletonConv(neighbour_list, in_channels=in_channels, out_channels=out_channels,
-                                     joint_num=joint_num, kernel_size=1, stride=stride, padding=0,
-                                     bias=True, add_offset=False)
+        self.shortcut = SkeletonConv(
+            neighbour_list,
+            in_channels=in_channels, out_channels=out_channels, joint_num=joint_num, kernel_size=1,
+            stride=stride, padding=0, bias=True, add_offset=False,
+        )
 
         seq = []
         # (T/2, J, 2D) => (T/2, J', 2D)
-        pool = SkeletonPool(edges=topology, pooling_mode=pooling_mode,
-                            channels_per_edge=out_channels // len(neighbour_list), last_pool=last_pool)
+        pool = SkeletonPool(
+            edges=topology, pooling_mode=pooling_mode, channels_per_edge=out_channels // len(neighbour_list),
+            last_pool=last_pool,
+        )
         if len(pool.pooling_list) != pool.edge_num:
             seq.append(pool)
-        seq.append(nn.PReLU() if activation == 'relu' else nn.Tanh())
+        seq.append(nn.PReLU() if activation == "relu" else nn.Tanh())
         self.common = nn.Sequential(*seq)
 
     def forward(self, input):
@@ -586,7 +587,11 @@ class SkeletonResidual(nn.Module):
 
 
 class SkeletonResidualTranspose(nn.Module):
-    def __init__(self, neighbour_list, joint_num, in_channels, out_channels, kernel_size, padding, padding_mode, bias, extra_conv, pooling_list, upsampling, activation, last_layer):
+    def __init__(
+        self, neighbour_list, joint_num, in_channels, out_channels,
+        kernel_size, padding, padding_mode, bias, extra_conv,
+        pooling_list, upsampling, activation, last_layer,
+    ):
         super(SkeletonResidualTranspose, self).__init__()
 
         kernel_even = False if kernel_size % 2 else True
@@ -604,24 +609,35 @@ class SkeletonResidualTranspose(nn.Module):
         seq = []
         for _ in range(extra_conv):
             # (2T, J', D) => (2T, J', D)
-            seq.append(SkeletonConv(neighbour_list, in_channels=in_channels, out_channels=in_channels,
-                                    joint_num=joint_num, kernel_size=kernel_size - 1 if kernel_even else kernel_size,
-                                    stride=1,
-                                    padding=padding, padding_mode=padding_mode, bias=bias))
-            seq.append(nn.PReLU() if activation == 'relu' else nn.Tanh())
+            seq.append(
+                SkeletonConv(
+                    neighbour_list,
+                    in_channels=in_channels, out_channels=in_channels, joint_num=joint_num,
+                    kernel_size=kernel_size - 1 if kernel_even else kernel_size,
+                    stride=1, padding=padding, padding_mode=padding_mode, bias=bias,
+                )
+            )
+            seq.append(nn.PReLU() if activation == "relu" else nn.Tanh())
         # (2T, J', D) => (2T, J', D/2)
-        seq.append(SkeletonConv(neighbour_list, in_channels=in_channels, out_channels=out_channels,
-                                joint_num=joint_num, kernel_size=kernel_size - 1 if kernel_even else kernel_size,
-                                stride=1,
-                                padding=padding, padding_mode=padding_mode, bias=bias, add_offset=False))
+        seq.append(
+            SkeletonConv(
+                neighbour_list,
+                in_channels=in_channels, out_channels=out_channels, joint_num=joint_num,
+                kernel_size=kernel_size - 1 if kernel_even else kernel_size,
+                stride=1, padding=padding, padding_mode=padding_mode, bias=bias,
+                add_offset=False,
+            )
+        )
         self.residual = nn.Sequential(*seq)
 
         # (2T, J', D) => (2T, J', D/2)
-        self.shortcut = SkeletonConv(neighbour_list, in_channels=in_channels, out_channels=out_channels,
-                                     joint_num=joint_num, kernel_size=1, stride=1, padding=0,
-                                     bias=True, add_offset=False)
+        self.shortcut = SkeletonConv(
+            neighbour_list,
+            in_channels=in_channels, out_channels=out_channels, joint_num=joint_num, kernel_size=1,
+            stride=1, padding=0, bias=True, add_offset=False,
+        )
 
-        if activation == 'relu':
+        if activation == "relu":
             self.activation = nn.PReLU() if not last_layer else None
         else:
             self.activation = nn.Tanh() if not last_layer else None

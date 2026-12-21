@@ -16,40 +16,19 @@ def frechet_distance(samples_a, samples_b, eps=1e-6):
     mu_b = np.atleast_1d(mu_b)
     sigma_a = np.atleast_2d(sigma_a)
     sigma_b = np.atleast_2d(sigma_b)
-    assert mu_a.shape == mu_b.shape, (
-        "Training and test mean vectors have different lengths"
-    )
-    assert sigma_a.shape == sigma_b.shape, (
-        "Training and test covariances have different dimensions"
-    )
+    assert mu_a.shape == mu_b.shape, "Training and test mean vectors have different lengths"
+    assert sigma_a.shape == sigma_b.shape, "Training and test covariances have different dimensions"
     try:
         difference = mu_a - mu_b
-        covariance_mean, _ = linalg.sqrtm(
-            sigma_a.dot(sigma_b),
-            disp=False,
-        )
+        covariance_mean, _ = linalg.sqrtm(sigma_a.dot(sigma_b), disp=False)
         if not np.isfinite(covariance_mean).all():
             offset = np.eye(sigma_a.shape[0]) * eps
-            covariance_mean = linalg.sqrtm(
-                (sigma_a + offset).dot(sigma_b + offset)
-            )
+            covariance_mean = linalg.sqrtm((sigma_a + offset).dot(sigma_b + offset))
         if np.iscomplexobj(covariance_mean):
-            if not np.allclose(
-                np.diagonal(covariance_mean).imag,
-                0,
-                atol=1e-3,
-            ):
-                raise ValueError(
-                    f"imaginary Fréchet component "
-                    f"{np.max(np.abs(covariance_mean.imag))}"
-                )
+            if not np.allclose(np.diagonal(covariance_mean).imag, 0, atol=1e-3):
+                raise ValueError(f"imaginary Fréchet component {np.max(np.abs(covariance_mean.imag))}")
             covariance_mean = covariance_mean.real
-        return (
-            difference.dot(difference)
-            + np.trace(sigma_a)
-            + np.trace(sigma_b)
-            - 2 * np.trace(covariance_mean)
-        )
+        return difference.dot(difference) + np.trace(sigma_a) + np.trace(sigma_b) - 2 * np.trace(covariance_mean)
     except ValueError:
         return 1e10
 
@@ -60,7 +39,9 @@ def build_plantalk_joint_context(ori_joints_name: str):
 
 def load_pretrained_vq_suite(args, device, checkpoint_tag, include_global_motion=False):
     rvq_model_module = __import__("models.rvq", fromlist=["something"])
-    motion_rep_module = __import__("models.motion_representation", fromlist=["something"]) if include_global_motion else None
+    motion_rep_module = (
+        __import__("models.motion_representation", fromlist=["something"]) if include_global_motion else None
+    )
 
     original_state = {
         "vae_layer": getattr(args, "vae_layer", None),

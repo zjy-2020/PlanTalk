@@ -13,6 +13,7 @@ from utils.project_paths import hubert_dir, whisper_dir, vocab_path
 
 LOCAL_WHISPER_MODEL_DIR = str(whisper_dir())
 
+
 def _normalize_word(w: str, lower: bool = True) -> str:
     if w is None:
         return ""
@@ -20,18 +21,20 @@ def _normalize_word(w: str, lower: bool = True) -> str:
     if lower:
         w = w.lower()
     # 对中英文都尽量温和处理：去掉首尾常见标点，保留撇号
-    w = w.strip(" \t\r\n\"“”‘’.,?!:;()[]{}")
+    w = w.strip(' \t\r\n"“”‘’.,?!:;()[]{}')
     return w
+
+
 @torch.no_grad()
 def get_word_sentence(
     audio_path: str,
     args,
-    window: int = 64,                 # 每 64 帧作为一个窗口
-    fps: Optional[float] = 30,        # 默认 30 fps
+    window: int = 64,  # 每 64 帧作为一个窗口
+    fps: Optional[float] = 30,  # 默认 30 fps
     total_frames: Optional[int] = None,
     model_size: str = LOCAL_WHISPER_MODEL_DIR,
     language: Optional[str] = None,
-    batch_size: int = 1,              # 默认 batch_size=1
+    batch_size: int = 1,  # 默认 batch_size=1
     device: Optional[str] = None,
 ) -> Tuple[torch.LongTensor, List[List[str]]]:
     """
@@ -40,7 +43,7 @@ def get_word_sentence(
       in_sentence: List[List[str]], 长度 = (frame - 4) // (window - 4)
                    第 k 个句子覆盖帧区间 [k*(window-4), k*(window-4)+window)
     """
-    with open(vocab_path(args), 'rb') as f:
+    with open(vocab_path(args), "rb") as f:
         lang_model = pickle.load(f)
 
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -55,9 +58,7 @@ def get_word_sentence(
     asr = model.transcribe(audio, batch_size=batch_size, language=language)
     lang = asr.get("language") or language or "en"
     align_model, align_meta = whisperx.load_align_model(language_code=lang, device=device)
-    aligned = whisperx.align(
-        asr["segments"], align_model, align_meta, audio, device, return_char_alignments=False
-    )
+    aligned = whisperx.align(asr["segments"], align_model, align_meta, audio, device, return_char_alignments=False)
 
     # 1) 拉平成词级列表
     words = []
@@ -129,11 +130,11 @@ def get_word_sentence(
     in_word = torch.tensor(in_word_list, dtype=torch.long).unsqueeze(0)  # [1, frame]
     return in_word, in_sentence
 
+
 @torch.no_grad()
 def get_emo(audio_path, frame):
     # 根据文件名提取情感标签
-    emo_model = AutoModel(model="./dataloaders/emotion2vec_plus_large",
-    device="cuda")
+    emo_model = AutoModel(model="./dataloaders/emotion2vec_plus_large", device="cuda")
     roundt = (frame - 4) // (64 - 4)
     round_l = 64 - 4
     sample_emo_pre_list = []
@@ -141,6 +142,8 @@ def get_emo(audio_path, frame):
         sample_emo_pre = get_max_score_label(audio_path, i * round_l, (i + 1) * round_l + 4, emo_model)
         sample_emo_pre_list.append(sample_emo_pre)
     return sample_emo_pre_list
+
+
 @torch.no_grad()
 def get_max_score_label(wav_file, start_frame, end_frame, model, fps=30, target_sr=16000):
     """
@@ -159,10 +162,9 @@ def get_max_score_label(wav_file, start_frame, end_frame, model, fps=30, target_
 
     res = model.generate(audio_segment, granularity="utterance", extract_embedding=False)
 
-    labels = res[0]['labels']
-    scores = res[0]['scores']
+    labels = res[0]["labels"]
+    scores = res[0]["scores"]
     # exclude_labels = ['其他/other', '<unk>']
-    # filtered_labels_scores = [(label, score) for label, score in zip(labels, scores) if label not in exclude_labels]
     filtered_labels_scores = [(label, score) for label, score in zip(labels, scores)]
 
     if filtered_labels_scores:
@@ -172,11 +174,13 @@ def get_max_score_label(wav_file, start_frame, end_frame, model, fps=30, target_
 
     return max_score_label
 
+
 @torch.no_grad()
 def get_hubert(audio_file, args):
     aud_ori, sr = librosa.load(audio_file)
     audio_each_file = librosa.resample(aud_ori, orig_sr=sr, target_sr=args.audio_sr)
     from transformers import Wav2Vec2Processor, HubertModel
+
     print("Loading the Wav2Vec2 Processor...")
     wav2vec2_processor = Wav2Vec2Processor.from_pretrained(str(hubert_dir()))
     print("Loading the HuBERT Model...")
@@ -188,30 +192,32 @@ def get_hubert(audio_file, args):
         strides = (audio_each_file.strides[-1], audio_each_file.strides[-1])
         rolling_view = stride_tricks.as_strided(audio_each_file, shape=shape, strides=strides)
         amplitude_envelope = np.max(np.abs(rolling_view), axis=1)
-        amplitude_envelope = np.pad(amplitude_envelope, (0, frame_length-1), mode='constant', constant_values=amplitude_envelope[-1])
-        audio_onset_f = librosa.onset.onset_detect(y=audio_each_file, sr=args.audio_sr, units='frames')
+        amplitude_envelope = np.pad(
+            amplitude_envelope, (0, frame_length - 1), mode="constant", constant_values=amplitude_envelope[-1]
+        )
+        audio_onset_f = librosa.onset.onset_detect(y=audio_each_file, sr=args.audio_sr, units="frames")
         onset_array = np.zeros(len(audio_each_file), dtype=float)
         onset_array[audio_onset_f] = 1.0
-        beat_audio = extract_rhythm_pause_features(audio_file, target_sr=args.audio_sr, frame_length=1024, hop_length=512, target_fps=30)
-        mel = librosa.feature.melspectrogram(y=audio_each_file, sr=args.audio_sr, n_mels=128, hop_length=int(args.audio_sr/30))
+        beat_audio = extract_rhythm_pause_features(
+            audio_file, target_sr=args.audio_sr, frame_length=1024, hop_length=512, target_fps=30
+        )
+        mel = librosa.feature.melspectrogram(
+            y=audio_each_file, sr=args.audio_sr, n_mels=128, hop_length=int(args.audio_sr / 30)
+        )
         mel = mel[..., :-1]
         audio_emb = torch.from_numpy(np.swapaxes(mel, -1, -2))
         audio_emb = audio_emb.unsqueeze(0)
 
         hubert_feat = get_hubert_from_16k_speech_long(
-            hubert_model,
-            wav2vec2_processor,
-            torch.from_numpy(aud_ori).unsqueeze(0),
+            hubert_model, wav2vec2_processor, torch.from_numpy(aud_ori).unsqueeze(0)
         )
         hubert_feat = F.interpolate(
-            hubert_feat.swapaxes(-1, -2).unsqueeze(0),
-            size=audio_emb.shape[-2],
-            mode='linear',
-            align_corners=True
+            hubert_feat.swapaxes(-1, -2).unsqueeze(0), size=audio_emb.shape[-2], mode="linear", align_corners=True
         ).swapaxes(-1, -2)
         # hubert_feat = hubert_feat.squeeze(0)
         beat_audio = torch.from_numpy(beat_audio).float()
         return beat_audio.unsqueeze(0), hubert_feat
+
 
 def extract_rhythm_pause_features(audio_file, target_sr=16000, frame_length=1024, hop_length=512, target_fps=30):
     audio_each_file, sr = librosa.load(audio_file, sr=None)
@@ -221,15 +227,14 @@ def extract_rhythm_pause_features(audio_file, target_sr=16000, frame_length=1024
     strides = (audio_each_file.strides[-1], audio_each_file.strides[-1])
     rolling_view = stride_tricks.as_strided(audio_each_file, shape=shape, strides=strides)
     amplitude_envelope = np.max(np.abs(rolling_view), axis=1)
-    amplitude_envelope = amplitude_envelope[:len(audio_each_file) // hop_length]
+    amplitude_envelope = amplitude_envelope[: len(audio_each_file) // hop_length]
 
-    energy = np.array([
-        np.sum(np.abs(audio_each_file[i:i+frame_length]**2))
-        for i in range(0, len(audio_each_file), hop_length)
-    ])
-    energy = energy[:len(amplitude_envelope)]
+    energy = np.array(
+        [np.sum(np.abs(audio_each_file[i : i + frame_length] ** 2)) for i in range(0, len(audio_each_file), hop_length)]
+    )
+    energy = energy[: len(amplitude_envelope)]
 
-    audio_onset_f = librosa.onset.onset_detect(y=audio_each_file, sr=target_sr, hop_length=hop_length, units='frames')
+    audio_onset_f = librosa.onset.onset_detect(y=audio_each_file, sr=target_sr, hop_length=hop_length, units="frames")
     onset_array = np.zeros(len(amplitude_envelope), dtype=float)
     valid_onsets = audio_onset_f[audio_onset_f < len(onset_array)]
     onset_array[valid_onsets] = 1.0
@@ -242,16 +247,18 @@ def extract_rhythm_pause_features(audio_file, target_sr=16000, frame_length=1024
     resampled_features = np.zeros((num_frames, features.shape[1]))
     for i in range(features.shape[1]):
         resampled_features[:, i] = np.interp(
-            np.linspace(0, len(features) - 1, num_frames),
-            np.arange(len(features)),
-            features[:, i]
+            np.linspace(0, len(features) - 1, num_frames), np.arange(len(features)), features[:, i]
         )
 
     return resampled_features
+
+
 @torch.no_grad()
 def get_hubert_from_16k_speech_long(hubert_model, wav2vec2_processor, speech=None, device="cuda:0"):
     hubert_model = hubert_model.to(device)
-    input_values_all = wav2vec2_processor(speech, return_tensors="pt", sampling_rate=16000).input_values.squeeze(0)  # [1, T]
+    input_values_all = wav2vec2_processor(speech, return_tensors="pt", sampling_rate=16000).input_values.squeeze(
+        0
+    )  # [1, T]
     input_values_all = input_values_all.to(device)
 
     kernel = 400
@@ -267,11 +274,11 @@ def get_hubert_from_16k_speech_long(hubert_model, wav2vec2_processor, speech=Non
         else:
             start_idx = clip_length * i
             end_idx = start_idx + (clip_length - stride + kernel)
-        input_values = input_values_all[:, start_idx: end_idx]
+        input_values = input_values_all[:, start_idx:end_idx]
         hidden_states = hubert_model.forward(input_values).last_hidden_state  # [B=1, T=pts//320, hid=1024]
         res_lst.append(hidden_states[0])
     if num_iter > 0:
-        input_values = input_values_all[:, clip_length * num_iter:]
+        input_values = input_values_all[:, clip_length * num_iter :]
     else:
         input_values = input_values_all
     if input_values.shape[1] >= kernel:

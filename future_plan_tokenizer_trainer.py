@@ -13,10 +13,7 @@ from utils import other_tools
 class CustomTrainer(train.TrainingRuntime):
     def __init__(self, args):
         super().__init__(args)
-        self.tracker = other_tools.EpochTracker(
-            ["plan_recon", "plan_commit", "plan_perplexity"],
-            [False, False, True],
-        )
+        self.tracker = other_tools.EpochTracker(["plan_recon", "plan_commit", "plan_perplexity"], [False, False, True])
 
     def _move_to_device(self, value):
         if torch.is_tensor(value):
@@ -46,17 +43,11 @@ class CustomTrainer(train.TrainingRuntime):
             if iteration % self.args.log_period == 0:
                 memory_gb = torch.cuda.memory_reserved() / 1e9
                 self.train_recording(
-                    epoch,
-                    iteration,
-                    0.0,
-                    time.time() - start,
-                    memory_gb,
-                    self.opt.param_groups[0]["lr"],
+                    epoch, iteration, 0.0, time.time() - start, memory_gb, self.opt.param_groups[0]["lr"]
                 )
                 start = time.time()
         self.opt_s.step(epoch)
 
     def test(self, epoch):
-        # Tokenizer checkpoints are selected from reconstruction and code-use
-        # statistics, so full gesture rendering is not needed at this stage.
+        # Tokenizer pretraining does not require full gesture synthesis or rendering.
         return None

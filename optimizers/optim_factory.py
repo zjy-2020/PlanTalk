@@ -1,6 +1,7 @@
-""" Optimizer Factory w/ Custom Weight Decay
+"""Optimizer Factory w/ Custom Weight Decay
 Hacked together by / Copyright 2020 Ross Wightman
 """
+
 from typing import Optional
 
 import torch
@@ -21,6 +22,7 @@ from .timm.adabelief import AdaBelief
 
 try:
     from apex.optimizers import FusedNovoGrad, FusedAdam, FusedLAMB, FusedSGD
+
     has_apex = True
 except ImportError:
     has_apex = False
@@ -36,24 +38,20 @@ def add_weight_decay(model, weight_decay=1e-5, skip_list=()):
             no_decay.append(param)
         else:
             decay.append(param)
-    return [
-        {"params": no_decay, "weight_decay": 0.},
-        {"params": decay, "weight_decay": weight_decay}]
+    return [{"params": no_decay, "weight_decay": 0.0}, {"params": decay, "weight_decay": weight_decay}]
 
 
 def optimizer_kwargs(args, lr_weight):
-    """ args/argparse to kwargs helper
+    """args/argparse to kwargs helper
     Convert optimizer args in argparse args or args like object to keyword args for updated create fn.
     """
     global_batch_size = int(getattr(args, "global_batch_size", 0))
-    optimizer_batch_size = (
-        global_batch_size if global_batch_size > 0 else int(args.batch_size)
-    )
+    optimizer_batch_size = global_batch_size if global_batch_size > 0 else int(args.batch_size)
     kwargs = dict(
         optimizer_name=args.opt,
-        learning_rate=args.lr_base*optimizer_batch_size/128*lr_weight,
-        weight_decay=args.weight_decay,
-        momentum=args.momentum)
+        learning_rate=args.lr_base * optimizer_batch_size / 128 * lr_weight,
+        weight_decay=args.weight_decay, momentum=args.momentum,
+    )
     if getattr(args, "opt_eps", None) is not None:
         kwargs["eps"] = args.opt_eps
     if getattr(args, "opt_betas", None) is not None:
@@ -64,25 +62,17 @@ def optimizer_kwargs(args, lr_weight):
 
 
 def create_optimizer(args, model, filter_bias_and_bn=True, lr_weight=1):
-    """ Legacy optimizer factory for backwards compatibility.
+    """Legacy optimizer factory for backwards compatibility.
     NOTE: Use create_optimizer_v2 for new code.
     """
-    return create_optimizer_v2(
-        model,
-        **optimizer_kwargs(args, lr_weight),
-        filter_bias_and_bn=filter_bias_and_bn,
-    )
+    return create_optimizer_v2(model, **optimizer_kwargs(args, lr_weight), filter_bias_and_bn=filter_bias_and_bn)
 
 
 def create_optimizer_v2(
-        model: nn.Module,
-        optimizer_name: str = "sgd",
-        learning_rate: Optional[float] = None,
-        weight_decay: float = 0.,
-        momentum: float = 0.9,
-        filter_bias_and_bn: bool = True,
-        **kwargs):
-    """ Create an optimizer.
+    model: nn.Module, optimizer_name: str = "sgd", learning_rate: Optional[float] = None,
+    weight_decay: float = 0.0, momentum: float = 0.9, filter_bias_and_bn: bool = True, **kwargs,
+):
+    """Create an optimizer.
 
     TODO currently the model is passed in and all parameters are selected for optimization.
     For more general use an interface that allows selection of parameters to optimize and lr groups, one of:
@@ -107,7 +97,7 @@ def create_optimizer_v2(
         if hasattr(model, "no_weight_decay"):
             skip = model.no_weight_decay()
         parameters = add_weight_decay(model, weight_decay, skip)
-        weight_decay = 0.
+        weight_decay = 0.0
     else:
         parameters = model.parameters()
     if "fused" in opt_lower:
@@ -122,19 +112,19 @@ def create_optimizer_v2(
     elif opt_lower == "momentum":
         opt_args.pop("eps", None)
         optimizer = optim.SGD(parameters, momentum=momentum, nesterov=False, **opt_args)
-        
+
     elif opt_lower == "adam":
-        optimizer = optim.Adam(parameters, **opt_args) 
+        optimizer = optim.Adam(parameters, **opt_args)
     elif opt_lower == "adabelief":
         optimizer = AdaBelief(parameters, rectify=False, **opt_args)
     elif opt_lower == "adamw":
         optimizer = optim.AdamW(parameters, lr=learning_rate, weight_decay=weight_decay)
-        
+
     elif opt_lower == "nadam":
         optimizer = Nadam(parameters, **opt_args)
     elif opt_lower == "radam":
         optimizer = RAdam(parameters, **opt_args)
-    elif opt_lower == "adamp":        
+    elif opt_lower == "adamp":
         optimizer = AdamP(parameters, wd_ratio=0.01, nesterov=True, **opt_args)
     elif opt_lower == "sgdp":
         optimizer = SGDP(parameters, momentum=momentum, nesterov=True, **opt_args)

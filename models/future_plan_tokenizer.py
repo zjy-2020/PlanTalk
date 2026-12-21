@@ -34,10 +34,7 @@ def motion_plan_input_from_batch(batch: dict[str, torch.Tensor]) -> torch.Tensor
 
 
 def build_future_motion_windows(
-    motion_features: torch.Tensor,
-    horizon: int,
-    offset: int,
-    allow_current_plan: bool = False,
+    motion_features: torch.Tensor, horizon: int, offset: int, allow_current_plan: bool = False
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Return flattened future windows and a full-window validity mask.
 
@@ -57,21 +54,14 @@ def build_future_motion_windows(
     if offset < 0:
         raise ValueError("future_plan_offset must be non-negative")
     if offset == 0 and not allow_current_plan:
-        raise ValueError(
-            "future_plan_offset must be positive so that plans describe "
-            "strictly future motion"
-        )
+        raise ValueError("future_plan_offset must be positive so that plans describe strictly future motion")
 
     batch_size, tokens, channels = motion_features.shape
     padding = offset + horizon - 1
+
+    # Right padding preserves the token count. The validity mask excludes incomplete targets.
     padded = F.pad(motion_features, (0, 0, 0, padding))
-    windows = torch.stack(
-        [
-            padded[:, offset + step : offset + step + tokens]
-            for step in range(horizon)
-        ],
-        dim=2,
-    )
+    windows = torch.stack([padded[:, offset + step : offset + step + tokens] for step in range(horizon)], dim=2)
     target_positions = (
         torch.arange(tokens, device=motion_features.device).unsqueeze(1)
         + offset
@@ -93,15 +83,9 @@ class ValidPlanVectorQuantizer(nn.Module):
         self.codebook = nn.Parameter(torch.empty(self.num_codes, self.code_dim))
         nn.init.uniform_(self.codebook, -1.0 / self.num_codes, 1.0 / self.num_codes)
 
-    def forward(
-        self,
-        latent: torch.Tensor,
-        valid_mask: torch.Tensor,
-    ) -> dict[str, torch.Tensor]:
+    def forward(self, latent: torch.Tensor, valid_mask: torch.Tensor) -> dict[str, torch.Tensor]:
         if latent.ndim != 3 or latent.shape[-1] != self.code_dim:
-            raise ValueError(
-                f"expected [B, T, {self.code_dim}] latent, got {tuple(latent.shape)}"
-            )
+            raise ValueError(f"expected [B, T, {self.code_dim}] latent, got {tuple(latent.shape)}")
         if valid_mask.shape != latent.shape[:2]:
             raise ValueError("valid_mask must match the latent [B, T] dimensions")
 
@@ -110,9 +94,7 @@ class ValidPlanVectorQuantizer(nn.Module):
         if not valid_flat.any():
             raise ValueError("future-plan window contains no fully valid target token")
         distance = (
-            flat.square().sum(dim=1, keepdim=True)
-            - 2.0 * flat @ self.codebook.t()
-            + self.codebook.square().sum(dim=1)
+            flat.square().sum(dim=1, keepdim=True) - 2.0 * flat @ self.codebook.t() + self.codebook.square().sum(dim=1)
         )
         indices = distance.argmin(dim=1)
         quantized = F.embedding(indices, self.codebook).reshape_as(latent)
@@ -122,9 +104,7 @@ class ValidPlanVectorQuantizer(nn.Module):
         codebook_loss = F.mse_loss(valid_quantized, valid_latent.detach())
         quantized_st = latent + (quantized - latent).detach()
 
-        usage = F.one_hot(
-            indices[valid_flat], num_classes=self.num_codes
-        ).float().mean(dim=0)
+        usage = F.one_hot(indices[valid_flat], num_classes=self.num_codes).float().mean(dim=0)
         entropy = -(usage * usage.clamp_min(1e-8).log()).sum()
         return {
             "quantized": quantized_st,
@@ -145,23 +125,14 @@ class FutureWindowEncoder(nn.Module):
     window at ``t`` and preserve the intended predictive boundary.
     """
 
-    def __init__(
-        self,
-        plan_dim: int,
-        hidden_dim: int,
-        num_layers: int,
-        dropout: float,
-    ):
+    def __init__(self, plan_dim: int, hidden_dim: int, num_layers: int, dropout: float):
         super().__init__()
         if num_layers <= 0:
             raise ValueError("plan_tokenizer_layers must be positive")
         self.blocks = nn.ModuleList(
             [
                 nn.Sequential(
-                    nn.LayerNorm(plan_dim),
-                    nn.Linear(plan_dim, hidden_dim),
-                    nn.GELU(),
-                    nn.Dropout(dropout),
+                    nn.LayerNorm(plan_dim), nn.Linear(plan_dim, hidden_dim), nn.GELU(), nn.Dropout(dropout),
                     nn.Linear(hidden_dim, plan_dim),
                 )
                 for _ in range(num_layers)
@@ -198,20 +169,15 @@ class FuturePlanTokenizer(nn.Module):
         self.input_norm = nn.LayerNorm(input_dim)
         self.input_projection = nn.Linear(input_dim, self.plan_dim)
         self.encoder = FutureWindowEncoder(
-            plan_dim=self.plan_dim,
-            hidden_dim=hidden_dim,
+            plan_dim=self.plan_dim, hidden_dim=hidden_dim,
             num_layers=int(getattr(args, "plan_tokenizer_layers", 2)),
             dropout=float(getattr(args, "intent_dropout", 0.1)),
         )
         self.quantizer = ValidPlanVectorQuantizer(
-            self.num_codes,
-            self.plan_dim,
-            commitment_weight=float(getattr(args, "plan_vq_commitment", 0.25)),
+            self.num_codes, self.plan_dim, commitment_weight=float(getattr(args, "plan_vq_commitment", 0.25))
         )
         self.decoder = nn.Sequential(
-            nn.LayerNorm(self.plan_dim),
-            nn.Linear(self.plan_dim, hidden_dim),
-            nn.GELU(),
+            nn.LayerNorm(self.plan_dim), nn.Linear(self.plan_dim, hidden_dim), nn.GELU(),
             nn.Linear(hidden_dim, input_dim),
         )
 
@@ -222,23 +188,15 @@ class FuturePlanTokenizer(nn.Module):
             else batch_or_features
         )
         return build_future_motion_windows(
-            motion_features,
-            horizon=self.future_plan_horizon,
-            offset=self.future_plan_offset,
-            allow_current_plan=False,
+            motion_features, horizon=self.future_plan_horizon, offset=self.future_plan_offset, allow_current_plan=False
         )
 
     def encode(self, future_windows: torch.Tensor, valid_mask: torch.Tensor):
-        encoded = self.encoder(
-            self.input_projection(self.input_norm(future_windows))
-        )
+        encoded = self.encoder(self.input_projection(self.input_norm(future_windows)))
         return self.quantizer(encoded, valid_mask)
 
     @torch.no_grad()
-    def encode_batch_with_mask(
-        self,
-        batch: dict[str, torch.Tensor],
-    ) -> tuple[torch.Tensor, torch.Tensor]:
+    def encode_batch_with_mask(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
         """Return future-plan targets and positions with a complete horizon."""
         was_training = self.training
         self.eval()
@@ -257,9 +215,7 @@ class FuturePlanTokenizer(nn.Module):
         quantized = self.encode(future_windows, valid_mask)
         reconstruction = self.decoder(quantized["quantized"])
         token_error = (reconstruction - future_windows).square().mean(dim=-1)
-        reconstruction_loss = (
-            token_error * valid_mask.to(token_error.dtype)
-        ).sum() / valid_mask.sum().clamp_min(1)
+        reconstruction_loss = (token_error * valid_mask.to(token_error.dtype)).sum() / valid_mask.sum().clamp_min(1)
         return {
             **quantized,
             "future_windows": future_windows,

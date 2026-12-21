@@ -1,15 +1,15 @@
 # --- make imports work both as "python -m dataloaders.save_train_dataset"
 # --- and as "python dataloaders/save_train_dataset.py" without changing tree
 import os, sys, pathlib
+
 if __package__ is None or __package__ == "":
-    # executed as a script: add project root (PlanTalk) into sys.path
+    # Resolve project imports when running this file directly.
     THIS_FILE = pathlib.Path(__file__).resolve()
-    PROJECT_ROOT = THIS_FILE.parents[1]   # .../PlanTalk
+    PROJECT_ROOT = THIS_FILE.parents[1]
     if str(PROJECT_ROOT) not in sys.path:
         sys.path.insert(0, str(PROJECT_ROOT))
 
 import argparse
-import os
 from typing import Iterable, Dict
 from dataloaders.build_vocab import Vocab
 import numpy as np
@@ -34,7 +34,7 @@ def main():
     ap.add_argument("--pose_fps", default=30, type=int, help="pose fps for dataset")
     ap.add_argument("--audio_rep", default="onset+amplitude", help="audio representation for dataset")
     ap.add_argument("--audio_sr", default=16000, type=int, help="audio sample rate for dataset")
-    ap.add_argument("--audio_fps", default=16000, type=int, help= "audio fps for dataset")
+    ap.add_argument("--audio_fps", default=16000, type=int, help="audio fps for dataset")
     ap.add_argument("--audio_norm", default=False, type=bool, help="use audio norm or not")
     ap.add_argument("--emo_rep", default="emo", help="emotion representation for dataset")
     ap.add_argument("--sem_rep", default="sem", help="semantic representation for dataset")
@@ -42,7 +42,7 @@ def main():
     ap.add_argument("--word_cache", default=False, type=bool)
     ap.add_argument("--test_length", default=64, type=int, help="test length for dataset")
     ap.add_argument("--facial_rep", default="smplxflame_30", help="facial representation for dataset")
-    ap.add_argument("--facial_norm", default=False,type=bool, help="use facial norm or not")
+    ap.add_argument("--facial_norm", default=False, type=bool, help="use facial norm or not")
     ap.add_argument("--id_rep", default="onehot", help="id representation for dataset")
     ap.add_argument("--ori_joints", default="beat_smplx_joints", help="original joints for dataset")
     ap.add_argument("--tar_joints", default="beat_smplx_full", help="target joints for dataset")
@@ -60,11 +60,10 @@ def main():
     ap.add_argument("--clean_final_seconds", default=0, type=int)
     ap.add_argument("--additional_data", default=False, type=bool)
 
-    # 改为 pkl 目标路径
-    ap.add_argument("--dst_pkl", default="./datasets/beat2_plantalk_test.pkl" ,help="Destination pickle file")
+    ap.add_argument("--dst_pkl", default="./datasets/beat2_plantalk_test.pkl", help="Destination pickle file")
 
     ap.add_argument("--batch_size", type=int, default=1)
-    ap.add_argument("--vae_test_dim", type=int, default=128) 
+    ap.add_argument("--vae_test_dim", type=int, default=128)
     ap.add_argument("--num_workers", type=int, default=4)
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--mode", default="test", choices=["train", "val", "test"])
@@ -76,12 +75,8 @@ def main():
     test_data = __import__(f"dataloaders.{args.dataset}", fromlist=["something"]).CustomDataset(args, "test")
     loader = DataLoader(
         test_data,
-        batch_size=args.batch_size,
-        num_workers=args.num_workers,
-        pin_memory=True,
-        shuffle=False,
-        drop_last=False,
-        collate_fn=getattr(test_data, "collate_fn", None)
+        batch_size=args.batch_size, num_workers=args.num_workers, pin_memory=True, shuffle=False,
+        drop_last=False, collate_fn=getattr(test_data, "collate_fn", None),
     )
 
     device = torch.device(args.device if torch.cuda.is_available() else "cpu")
@@ -94,16 +89,13 @@ def main():
             out = processor.process(dict_data, mode=args.mode)
             yield out
 
-    total = write_pickle(
-        stream=sample_stream(),
-        dst_pkl=args.dst_pkl,
-    )
+    total = write_pickle(stream=sample_stream(), dst_pkl=args.dst_pkl)
     print(f"Done. Wrote {total} samples to {args.dst_pkl}")
 
     # ===== 验证读取：构建最简 Dataset，取第 0 个样本打印 =====
     print("\nVerifying written PKL by reading one sample ...")
     test_ds = PickleDataset(args.dst_pkl)
-    test_function_data = test_ds[0]  # <- 你要的变量名
+    test_function_data = test_ds[0]
     print(f"Pickle entries: {len(test_ds)}")
     # 按 key 排序打印 shape / dtype
     for k in sorted(test_function_data.keys()):

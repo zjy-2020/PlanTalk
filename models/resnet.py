@@ -1,6 +1,7 @@
 import torch.nn as nn
 import torch
 
+
 class nonlinearity(nn.Module):
     def __init(self):
         super().__init__()
@@ -10,7 +11,7 @@ class nonlinearity(nn.Module):
 
 
 class ResConv1DBlock(nn.Module):
-    def __init__(self, n_in, n_state, dilation=1, activation='silu', norm=None, dropout=0.2):
+    def __init__(self, n_in, n_state, dilation=1, activation="silu", norm=None, dropout=0.2):
         super(ResConv1DBlock, self).__init__()
 
         padding = dilation
@@ -42,7 +43,7 @@ class ResConv1DBlock(nn.Module):
             self.activation2 = nn.GELU()
 
         self.conv1 = nn.Conv1d(n_in, n_state, 3, 1, padding, dilation)
-        self.conv2 = nn.Conv1d(n_state, n_in, 1, 1, 0, )
+        self.conv2 = nn.Conv1d(n_state, n_in, 1, 1, 0)
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
@@ -70,11 +71,13 @@ class ResConv1DBlock(nn.Module):
 
 
 class Resnet1D(nn.Module):
-    def __init__(self, n_in, n_depth, dilation_growth_rate=1, reverse_dilation=True, activation='relu', norm=None):
+    def __init__(self, n_in, n_depth, dilation_growth_rate=1, reverse_dilation=True, activation="relu", norm=None):
         super().__init__()
 
-        blocks = [ResConv1DBlock(n_in, n_in, dilation=dilation_growth_rate ** depth, activation=activation, norm=norm)
-                  for depth in range(n_depth)]
+        blocks = [
+            ResConv1DBlock(n_in, n_in, dilation=dilation_growth_rate**depth, activation=activation, norm=norm)
+            for depth in range(n_depth)
+        ]
         if reverse_dilation:
             blocks = blocks[::-1]
 
@@ -83,8 +86,9 @@ class Resnet1D(nn.Module):
     def forward(self, x):
         return self.model(x)
 
+
 class ResConv2DBlock(nn.Module):
-    def __init__(self, n_in, n_state, dilation=1, activation='silu', norm=None, dropout=0.2):
+    def __init__(self, n_in, n_state, dilation=1, activation="silu", norm=None, dropout=0.2):
         super(ResConv2DBlock, self).__init__()
 
         padding = dilation
@@ -116,7 +120,7 @@ class ResConv2DBlock(nn.Module):
             self.activation2 = nn.GELU()
 
         self.conv1 = nn.Conv2d(n_in, n_state, 3, 1, padding, dilation)
-        self.conv2 = nn.Conv2d(n_state, n_in, 1, 1, 0, )
+        self.conv2 = nn.Conv2d(n_state, n_in, 1, 1, 0)
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
@@ -144,11 +148,13 @@ class ResConv2DBlock(nn.Module):
 
 
 class Resnet2D(nn.Module):
-    def __init__(self, n_in, n_depth, dilation_growth_rate=1, reverse_dilation=True, activation='relu', norm=None):
+    def __init__(self, n_in, n_depth, dilation_growth_rate=1, reverse_dilation=True, activation="relu", norm=None):
         super().__init__()
 
-        blocks = [ResConv2DBlock(n_in, n_in, dilation=dilation_growth_rate ** depth, activation=activation, norm=norm)
-                  for depth in range(n_depth)]
+        blocks = [
+            ResConv2DBlock(n_in, n_in, dilation=dilation_growth_rate**depth, activation=activation, norm=norm)
+            for depth in range(n_depth)
+        ]
         if reverse_dilation:
             blocks = blocks[::-1]
 

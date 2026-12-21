@@ -72,9 +72,7 @@ def _argument_type(value):
 def parse_args(argv=None):
     """Load one flat YAML file and let explicit CLI flags override its values."""
     config_parser = argparse.ArgumentParser(add_help=False)
-    config_parser.add_argument(
-        "-c", "--config", default="./configs/plantalk.yaml"
-    )
+    config_parser.add_argument("-c", "--config", default="./configs/plantalk.yaml")
     known, _ = config_parser.parse_known_args(argv)
     config_path = Path(known.config)
     if not config_path.is_file():

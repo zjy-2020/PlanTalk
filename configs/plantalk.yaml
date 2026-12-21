@@ -1,4 +1,6 @@
 # PlanTalk: future-plan realization with a plan-aware semantic event gate.
+
+# Runtime and paths
 is_train: True
 ddp: False
 gpus: [0]
@@ -8,6 +10,8 @@ root_path: ./
 out_path: ./outputs/
 project: plantalk
 data_path: ./BEAT2/beat_english_v2.0.0/
+
+# Evaluation and pretrained weights
 e_path: weights/AESKConv_240_100.bin
 eval_model: motion_representation
 e_name: VAESKConv
@@ -18,6 +22,7 @@ context_encoder_ckpt: ./weights/context_motion_encoder.bin
 plan_tokenizer_ckpt: ./weights/future_plan_tokenizer.bin
 generator_init_ckpt: ""
 
+# BEAT2 split and cached features
 training_speakers: [2]
 additional_data: False
 cache_path: datasets/beat2_cache_2
@@ -26,6 +31,7 @@ train_path: datasets/beat2_plantalk_train
 test_path: datasets/beat2_plantalk_test.pkl
 new_cache: False
 
+# Skeleton and motion representation
 ori_joints: beat_smplx_joints
 tar_joints: beat_smplx_full
 pose_rep: smplxflame_30
@@ -46,6 +52,7 @@ vae_layer: 4
 vae_grow: [1, 1, 2, 1]
 variational: False
 
+# Speech, text, face and speaker features
 audio_rep: onset+amplitude
 audio_sr: 16000
 audio_fps: 16000
@@ -66,13 +73,18 @@ facial_f: 0
 id_rep: onehot
 speaker_f: 0
 
+# Batch size and base learning rate
 batch_size: 64
 lr_base: 1.0e-4
+
+# Model and trainer
 model: plantalk
 g_name: PlanTalk
 trainer: plantalk
 hidden_size: 768
 n_layer: 1
+
+# Training schedule and loss weights
 rec_weight: 1
 grad_norm: 0.99
 epochs: 200
@@ -88,6 +100,7 @@ cf: 1
 cu: 1
 ch: 1
 
+# Future motion plans
 intent_dim: 128
 num_intent_tokens: 64
 intent_num_heads: 4
@@ -96,11 +109,15 @@ intent_dropout: 0.1
 plan_temperature: 1.0
 plan_selection: st_gumbel
 plan_eval_selection: argmax
+
+# Plan supervision schedule
 lambda_plan: 0.2
 lambda_plan_align: 0.1
 plan_warmup_epochs: 10
 plan_ramp_epochs: 10
 plan_semantic_boost: 1.0
+
+# Future window in RVQ tokens
 future_plan_horizon: 2
 future_plan_offset: 1
 

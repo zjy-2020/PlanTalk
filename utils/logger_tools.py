@@ -2,8 +2,10 @@ import os
 import inspect
 import sys
 import yaml
-#import wandb
+
+# import wandb
 from loguru import logger
+
 
 def setup_logger(save_dir, distributed_rank=0, filename="log.txt", mode="a"):
     """setup logger for training and testing.
@@ -18,8 +20,8 @@ def setup_logger(save_dir, distributed_rank=0, filename="log.txt", mode="a"):
     """
     loguru_format = (
         "<blue>{time: MM-DD HH:mm:ss}</blue> | "
-        #"<level>{level: <8}</level> | "
-        #"<cyan>{name}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
+        # "<level>{level: <8}</level> | "
+        # "<cyan>{name}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
         "<level>{message}</level>"
     )
 
@@ -29,15 +31,8 @@ def setup_logger(save_dir, distributed_rank=0, filename="log.txt", mode="a"):
         os.remove(save_file)
     # only keep logger in rank0 process
     if distributed_rank == 0:
-        logger.add(
-            sys.stderr,
-            format=loguru_format,
-            level="INFO",
-            enqueue=True,
-        )
-        logger.add(save_file,
-            format=loguru_format,       
-                  )
+        logger.add(sys.stderr, format=loguru_format, level="INFO", enqueue=True)
+        logger.add(save_file, format=loguru_format)
 
 
 def set_args_and_logger(args, rank):
@@ -46,17 +41,15 @@ def set_args_and_logger(args, rank):
     """
     args_name_dir = args.out_path + "custom/" + args.name + args.notes + "/"
     if rank == 0:
-        if not os.path.exists(args_name_dir): os.makedirs(args_name_dir)
-        args_name = args_name_dir + "/" + args.name +".yaml"
+        if not os.path.exists(args_name_dir):
+            os.makedirs(args_name_dir)
+        args_name = args_name_dir + "/" + args.name + ".yaml"
         if os.path.exists(args_name):
             if getattr(args, "train_only", False):
                 if not getattr(args, "resume_state", ""):
-                    raise FileExistsError(
-                        f"strict train-only run already exists: {args_name_dir}"
-                    )
+                    raise FileExistsError(f"strict train-only run already exists: {args_name_dir}")
                 logger.info(
-                    "Strict train-only resume keeps the original random seed "
-                    f"and existing args file: {args_name}"
+                    f"Strict train-only resume keeps the original random seed and existing args file: {args_name}"
                 )
             else:
                 s_add = 10
@@ -65,5 +58,5 @@ def set_args_and_logger(args, rank):
         else:
             with open(args_name, "w+") as f:
                 yaml.dump(args.__dict__, f, default_flow_style=True)
-                #json.dump(args.__dict__, f)
+                # json.dump(args.__dict__, f)
     setup_logger(args_name_dir, rank, filename=f"{args.name}.txt")
